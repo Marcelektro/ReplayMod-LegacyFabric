@@ -13,7 +13,8 @@ comes out is made for Ornithe and does not need Legacy Fabric or any other loade
 The build produces a jar (`*-ornithe.jar`) which records, saves and
 plays back replays in a OneClient 1.8.9 instance (Ornithe, Fabric Loader 0.20.1, Java 25, with OneClient's own mods).
 
-It is listed in OneConfig and adds a button to OneClient's main menu.
+It is listed in OneConfig and adds a button to OneClient's main menu. Newer OneClient versions (PolyPlus 2) have their
+own ReplayMod support (a Replays tab in the lobby and a recording card in the pause menu), which uses this mod.
 See [Progress](#progress) and [Known gaps](#known-gaps).
 
 This is not a fork. Like Paper does for Spigot, this repository only contains patches that are applied
@@ -89,6 +90,8 @@ To move to a newer upstream: change `UPSTREAM_COMMIT`, run `scripts/apply.sh`, r
 - [x] Ornithe retargeting of the jar as part of the build
 - [x] Listed in OneConfig/OneClient's mod list with buttons for the Replay Viewer and ReplayMod's settings
 - [x] Button on OneClient's main menu (which is not a vanilla screen)
+- [x] PolyPlus 2 (OneClient's update with the new lobby menu): the button works on the "OneClient v1" and vanilla
+  menus and stays off the lobby, where PolyPlus's own Replays tab takes its place; older OneClient versions still work
 - [x] Tested in a OneClient 1.8.9 instance: "Record Singleplayer", recording, saving the `.mcpr`, Replay Viewer,
   loading a replay, replay overlay, camera movement and speed (scroll wheel), seeking forwards and backwards,
   exiting the replay
@@ -112,6 +115,8 @@ To move to a newer upstream: change `UPSTREAM_COMMIT`, run `scripts/apply.sh`, r
 - Vanilla 1.8.9 consumes the buffer of custom payload packets when they are written, which Forge patches; a Mixin
   does that here, since recording otherwise breaks the server brand packet.
 - The mod's jGui assets are found through the mod jar; the development fallback is only for `runClient`.
+- PolyPlus 2 finds this mod by reflection on ReplayMod's own class and method names, so those must not be renamed.
+  PolyPlus has no public API for adding buttons to its menus.
 
 ## License
 

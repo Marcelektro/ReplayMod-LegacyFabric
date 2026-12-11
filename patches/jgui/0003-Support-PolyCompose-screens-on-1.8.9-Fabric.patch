@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ReplayMod-LegacyFabric <noreply@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 09:43:28 +0100
+Subject: [PATCH] Support PolyCompose screens on 1.8.9 Fabric
+
+PolyCompose's screens (OneClient's menus) read LWJGL input themselves, so
+the handleInput hook never ran there and injected jGui elements could not
+be clicked. Register with PolyCompose's ComposeHost.addLegacyInput instead.
+
+Also stop drawing VanillaGuiScreen wrappers whose screen is no longer
+current, like input already does.
+
+diff --git a/src/main/java/de/johni0702/minecraft/gui/container/VanillaGuiScreen.java b/src/main/java/de/johni0702/minecraft/gui/container/VanillaGuiScreen.java
+index 867564450d..5a32c0f869 100644
+--- a/src/main/java/de/johni0702/minecraft/gui/container/VanillaGuiScreen.java
++++ b/src/main/java/de/johni0702/minecraft/gui/container/VanillaGuiScreen.java
+@@ -240,6 +240,12 @@ public class VanillaGuiScreen extends GuiScreen implements Draggable, KeyHandler
+         //#else
+         private void onGuiRender(MatrixStack stack, float partialTicks) {
+         //#endif
++            //#if FABRIC>=1 && MC<11400
++            //$$ // Like for input below: a wrapper still registered after its screen is gone must not draw over the current one
++            //$$ if (getMinecraft().currentScreen != mcScreen) {
++            //$$     return;
++            //$$ }
++            //#endif
+             Point mousePos = MouseUtils.getMousePos();
+             getSuperMcGui().render(
+                     //#if MC>=11600
+diff --git a/versions/1.8.9-fabric/src/main/java/de/johni0702/minecraft/gui/versions/ComposeInputBridge.java b/versions/1.8.9-fabric/src/main/java/de/johni0702/minecraft/gui/versions/ComposeInputBridge.java
+new file mode 100644
+index 0000000000..aaaab24575
+--- /dev/null
++++ b/versions/1.8.9-fabric/src/main/java/de/johni0702/minecraft/gui/versions/ComposeInputBridge.java
+@@ -0,0 +1,68 @@
++package de.johni0702.minecraft.gui.versions;
++
++import de.johni0702.minecraft.gui.versions.callbacks.ScreenInputCallback;
++import org.apache.logging.log4j.LogManager;
++
++import java.lang.reflect.InvocationHandler;
++import java.lang.reflect.Method;
++import java.lang.reflect.Proxy;
++
++/**
++ * Forwards mouse input on PolyCompose screens (e.g. OneClient's main menu) to {@link ScreenInputCallback}.
++ * <p>
++ * On 1.8.9, PolyCompose's screens replace {@code Screen.handleInput} and read the LWJGL events themselves, so the
++ * Mixin which normally drives {@link ScreenInputCallback} never runs for them. PolyCompose (3.1+) offers
++ * {@code ComposeHost.addLegacyInput} for this: its observers see each mouse event first and may consume it.
++ * Everything is looked up reflectively, so nothing happens if PolyCompose isn't installed or is too old.
++ */
++public class ComposeInputBridge {
++    private static final String HOST = "org.polyfrost.compose.host.ComposeHost";
++    private static final String OBSERVER = "org.polyfrost.compose.host.LegacyInputObserver";
++
++    private static boolean registered;
++
++    public static synchronized void registerIfPresent() {
++        if (registered) {
++            return;
++        }
++        ClassLoader loader = ComposeInputBridge.class.getClassLoader();
++        Class<?> host;
++        Class<?> observer;
++        Method add;
++        try {
++            host = Class.forName(HOST, true, loader);
++            observer = Class.forName(OBSERVER, true, loader);
++            add = host.getMethod("addLegacyInput", observer);
++        } catch (ClassNotFoundException | NoSuchMethodException | LinkageError e) {
++            return; // Not installed or older than the API
++        }
++        try {
++            Object proxy = Proxy.newProxyInstance(loader, new Class<?>[]{observer}, new Handler());
++            add.invoke(null, proxy);
++            registered = true;
++        } catch (Throwable t) {
++            LogManager.getLogger("jgui").warn("Could not register for input on PolyCompose screens", t);
++        }
++    }
++
++    private static class Handler implements InvocationHandler {
++        @Override
++        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
++            switch (method.getName()) {
++                case "onDrainedMouse":
++                    // true consumes the event, PolyCompose then neither handles it itself nor passes it to the screen
++                    return ScreenInputCallback.EVENT.invoker().mouseInput();
++                case "onDrainedKeyboard":
++                    return null; // Can't be consumed, and jGui elements on these screens don't need keys
++                case "equals":
++                    return proxy == args[0];
++                case "hashCode":
++                    return System.identityHashCode(proxy);
++                case "toString":
++                    return "jGui ComposeInputBridge";
++                default:
++                    return null;
++            }
++        }
++    }
++}

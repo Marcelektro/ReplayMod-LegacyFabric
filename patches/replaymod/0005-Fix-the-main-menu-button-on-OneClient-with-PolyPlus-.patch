@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ReplayMod-LegacyFabric <noreply@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 09:43:28 +0100
+Subject: [PATCH] Fix the main menu button on OneClient with PolyPlus 2
+
+- don't add the button to a title screen that was replaced while it was
+  initialized (PolyPlus's lobby, which lists replays itself)
+- make the button on the OneClient v1 menu clickable through jGui's
+  PolyCompose input bridge
+
+diff --git a/src/main/java/com/replaymod/replay/handler/GuiHandler.java b/src/main/java/com/replaymod/replay/handler/GuiHandler.java
+index 15a31d2c79..0188eaa50f 100644
+--- a/src/main/java/com/replaymod/replay/handler/GuiHandler.java
++++ b/src/main/java/com/replaymod/replay/handler/GuiHandler.java
+@@ -244,6 +244,8 @@ public class GuiHandler extends EventRegistrations {
+     }
+ 
+     // OneClient replaces the title screen with a Compose based one, which has no buttons that we could add to.
++    // (Since PolyPlus 2, that's the "OneClient v1" menu. Its default "lobby" menu lists replays by itself, so we leave
++    // that one alone.)
+     private static final String ONECLIENT_MAIN_MENU = "org.polyfrost.polyplus.client.gui.PolyPlusMainMenuScreen";
+ 
+     private static boolean isOneClientMainMenu(Screen screen) {
+@@ -256,6 +258,14 @@ public class GuiHandler extends EventRegistrations {
+             return;
+         }
+ 
++        //#if FABRIC>=1 && MC<11400
++        //$$ // Main menu mods (e.g. OneClient's lobby) may open their own screen while the title screen is being
++        //$$ // initialized. Its buttons would then be drawn on top of that screen without being usable.
++        //$$ if (MinecraftClient.getInstance().currentScreen != guiScreen) {
++        //$$     return;
++        //$$ }
++        //#endif
++
+         //#if MC>=11604
+         if (isOneClientMainMenu(guiScreen) || mod.getCore().getSettingsRegistry().get(Setting.LEGACY_MAIN_MENU_BUTTON)) {
+             legacyInjectIntoMainMenu(guiScreen, buttonList);
+diff --git a/versions/1.8.9-fabric/src/main/java/com/replaymod/core/ReplayModBackend.java b/versions/1.8.9-fabric/src/main/java/com/replaymod/core/ReplayModBackend.java
+index e3fbf3223e..eb4c5cb071 100644
+--- a/versions/1.8.9-fabric/src/main/java/com/replaymod/core/ReplayModBackend.java
++++ b/versions/1.8.9-fabric/src/main/java/com/replaymod/core/ReplayModBackend.java
+@@ -16,6 +16,8 @@ public class ReplayModBackend implements ClientModInitializer {
+     public void onInitializeClient() {
+         mod.initModules();
+         com.replaymod.core.oneconfig.OneConfigSupport.registerIfPresent();
++        // Makes our button on OneClient's (Compose based) main menu clickable
++        de.johni0702.minecraft.gui.versions.ComposeInputBridge.registerIfPresent();
+     }
+ 
+     public String getVersion() {
